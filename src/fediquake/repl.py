@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
+import contextlib
 import queue
 import threading
 import time
-import urllib.parse
 from pathlib import Path
 from typing import Any
 
@@ -27,7 +27,6 @@ from fediquake.stream_params import (
     CHANNEL_ORDER,
     active_channels,
     coerce_streams_enabled,
-    describe_stream_label,
     line_prefix_for_source,
 )
 from fediquake.streaming import MultiplexWebSocketStream, SseStreamThread
@@ -174,14 +173,10 @@ class ReplSession:
             return
         t.channel_stop.set()
         t.join(timeout=8)
-        try:
+        with contextlib.suppress(ValueError):
             self._stream_workers.remove(t)
-        except ValueError:
-            pass
 
-    def sync_stream_toggles(
-        self, before: dict[str, bool], after: dict[str, bool]
-    ) -> None:
+    def sync_stream_toggles(self, before: dict[str, bool], after: dict[str, bool]) -> None:
         if not self.stream_enabled:
             return
         if self.websocket_streaming_base:

@@ -34,9 +34,7 @@ def test_ws_update_local_label():
 
 
 def test_ws_delete_string_payload():
-    raw = json.dumps(
-        {"stream": ["public:remote"], "event": "delete", "payload": "109"}
-    )
+    raw = json.dumps({"stream": ["public:remote"], "event": "delete", "payload": "109"})
     msg = parse_mastodon_websocket_message(raw)
     assert msg is not None
     assert msg["source"] == "remote"

@@ -1,5 +1,3 @@
-import json
-
 from fediquake.sse import decode_stream_event, parse_sse_block
 
 
@@ -11,9 +9,7 @@ def test_parse_sse_update():
 
 
 def test_decode_update():
-    payload = decode_stream_event(
-        "update", '{"id": "42", "content": "<p>x</p>"}'
-    )
+    payload = decode_stream_event("update", '{"id": "42", "content": "<p>x</p>"}')
     assert payload["id"] == "42"
 
 

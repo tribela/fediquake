@@ -143,9 +143,7 @@ class StatusFormatter:
         self.color_depth = color_depth
 
     def _fg(self, acct: str) -> str:
-        return foreground_for_acct(
-            acct, colors_enabled=self.colors, depth=self.color_depth
-        )
+        return foreground_for_acct(acct, colors_enabled=self.colors, depth=self.color_depth)
 
     def _rst(self) -> str:
         return reset_escape(colors_enabled=self.colors)

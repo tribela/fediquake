@@ -55,11 +55,12 @@ def _hash_u32(s: str) -> int:
     return h
 
 
-def _hsl_to_rgb(h: float, s: float, l: float) -> tuple[int, int, int]:
-    """h,s,l in [0,1], returns 0–255 RGB."""
+def _hsl_to_rgb(h: float, s: float, lightness: float) -> tuple[int, int, int]:
+    """h, s, lightness in [0,1], returns 0–255 RGB."""
     if s == 0.0:
-        v = int(round(l * 255))
+        v = int(round(lightness * 255))
         return v, v, v
+
     def hue_to_rgb(p: float, q: float, t: float) -> float:
         if t < 0:
             t += 1
@@ -73,8 +74,8 @@ def _hsl_to_rgb(h: float, s: float, l: float) -> tuple[int, int, int]:
             return p + (q - p) * (2 / 3 - t) * 6
         return p
 
-    q = l * (1 + s) if l < 0.5 else l + s - l * s
-    p = 2 * l - q
+    q = lightness * (1 + s) if lightness < 0.5 else lightness + s - lightness * s
+    p = 2 * lightness - q
     r = hue_to_rgb(p, q, h + 1 / 3)
     g = hue_to_rgb(p, q, h)
     b = hue_to_rgb(p, q, h - 1 / 3)

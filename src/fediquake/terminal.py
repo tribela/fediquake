@@ -4,7 +4,7 @@ from __future__ import annotations
 
 
 def repl_print(text: str, *, colors: bool) -> None:
-    """Print a line; use prompt_toolkit ANSI when escapes are present (patch_stdout strips raw ESC)."""
+    """Print a line; use prompt_toolkit when ANSI escapes are present (patch_stdout-safe)."""
     if colors and "\033[" in text:
         try:
             from prompt_toolkit import print_formatted_text

@@ -22,9 +22,7 @@ CHANNEL_ORDER: tuple[tuple[str, str], ...] = (
 )
 
 # Legacy single-key config: Mastodon API ?stream= values
-LEGACY_STREAM_PARAMS = frozenset(
-    {API_USER, API_PUBLIC, API_PUBLIC_LOCAL, API_PUBLIC_REMOTE}
-)
+LEGACY_STREAM_PARAMS = frozenset({API_USER, API_PUBLIC, API_PUBLIC_LOCAL, API_PUBLIC_REMOTE})
 
 
 def normalize_stream_mode_alias(name: str) -> str | None:
@@ -86,11 +84,7 @@ def _ensure_one_stream(on: dict[str, bool]) -> dict[str, bool]:
 
 def active_channels(enabled: dict[str, bool]) -> list[tuple[str, str]]:
     """Return [(api_name, label), ...] for enabled axes (stable order)."""
-    return [
-        (api, label)
-        for label, api in CHANNEL_ORDER
-        if enabled.get(label, False)
-    ]
+    return [(api, label) for label, api in CHANNEL_ORDER if enabled.get(label, False)]
 
 
 def describe_stream_label(label: str) -> str:

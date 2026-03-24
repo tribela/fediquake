@@ -8,7 +8,7 @@ from typing import Any
 
 import httpx
 
-from fediquake.config import load_config, save_config
+from fediquake.config import save_config
 from fediquake.ids import boost_target_id
 from fediquake.stream_params import (
     CHANNEL_ORDER,
@@ -179,9 +179,7 @@ def post_reply_to_alias(session: Any, alias: str, text: str) -> None:
         print("Reply text is empty (after optional --public|--unlisted|--private|--direct).")
         return
     try:
-        out = session.client.post_status(
-            body, in_reply_to_id=tid, visibility=vis
-        )
+        out = session.client.post_status(body, in_reply_to_id=tid, visibility=vis)
         new_alias = session.ids.register(out)
         _emit(session, session.formatter.format_line(new_alias, out))
     except httpx.HTTPStatusError as e:
@@ -235,9 +233,7 @@ def is_multiline_post_opener(line: str) -> bool:
     return parse_multiline_post_opener(line)[0]
 
 
-def cmd_post(
-    session: Any, arg: str, *, default_visibility: str | None = None
-) -> None:
+def cmd_post(session: Any, arg: str, *, default_visibility: str | None = None) -> None:
     vis, text = split_post_visibility(arg.strip())
     if vis is None:
         vis = default_visibility
@@ -278,9 +274,7 @@ def cmd_reply(session: Any, arg: str) -> None:
         post_reply_to_alias(session, alias, body)
         return
     if re.match(r"^(\$\d+)$", arg):
-        print(
-            "For multiline reply, use :reply $n alone on the ⚡ line (no text after the id)."
-        )
+        print("For multiline reply, use :reply $n alone on the ⚡ line (no text after the id).")
         return
     print("Usage: :reply $n <text>  — $n is a short id from the timeline (e.g. $1)")
 
@@ -401,9 +395,7 @@ def cmd_config(session: Any, arg: str) -> None:
             session.cfg.get("color_depth"), colors_on=session.formatter.colors
         )
     if key == "color_depth":
-        session.formatter.color_depth = resolve_color_depth(
-            val, colors_on=session.formatter.colors
-        )
+        session.formatter.color_depth = resolve_color_depth(val, colors_on=session.formatter.colors)
     print(f"Set {key} = {val!r}")
 
 
@@ -471,7 +463,6 @@ def execute_line(session: Any, line: str) -> bool:
         return run_command(session, ":status " + s)
 
     print(
-        "That line does not run anything. "
-        "Use :post or :reply $n <text> (or $n <text>). See :help."
+        "That line does not run anything. Use :post or :reply $n <text> (or $n <text>). See :help."
     )
     return True

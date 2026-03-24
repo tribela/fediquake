@@ -1,13 +1,18 @@
-"""Mastodon live streams: one WebSocket with multiple subscribe frames, or one SSE thread per channel."""
+"""Mastodon live streams.
+
+One WebSocket with multiple subscribe frames, or one SSE thread per channel.
+"""
 
 from __future__ import annotations
 
+import contextlib
 import json
 import queue
 import threading
 import time
 import urllib.parse
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 import httpx
 import websocket
@@ -87,28 +92,30 @@ class SseStreamThread(threading.Thread):
             "Accept": "text/event-stream",
         }
         buffer = ""
-        with httpx.Client(timeout=None) as client:
-            with client.stream(
+        with (
+            httpx.Client(timeout=None) as client,
+            client.stream(
                 "GET",
                 f"{self.base}/api/v1/streaming",
                 params={"stream": self._stream_param},
                 headers=headers,
-            ) as response:
-                if response.status_code == 400:
-                    return "use_ws"
-                response.raise_for_status()
-                qs = urllib.parse.urlencode({"stream": self._stream_param})
-                self._queue_connected("SSE", f"{self.base}/api/v1/streaming?{qs}")
-                for chunk in response.iter_bytes():
-                    if self._stop.is_set() or self.channel_stop.is_set():
-                        break
-                    buffer += chunk.decode("utf-8", errors="replace")
-                    while "\n\n" in buffer or "\r\n\r\n" in buffer:
-                        if "\n\n" in buffer:
-                            block, buffer = buffer.split("\n\n", 1)
-                        else:
-                            block, buffer = buffer.split("\r\n\r\n", 1)
-                        self._emit_sse_block(block)
+            ) as response,
+        ):
+            if response.status_code == 400:
+                return "use_ws"
+            response.raise_for_status()
+            qs = urllib.parse.urlencode({"stream": self._stream_param})
+            self._queue_connected("SSE", f"{self.base}/api/v1/streaming?{qs}")
+            for chunk in response.iter_bytes():
+                if self._stop.is_set() or self.channel_stop.is_set():
+                    break
+                buffer += chunk.decode("utf-8", errors="replace")
+                while "\n\n" in buffer or "\r\n\r\n" in buffer:
+                    if "\n\n" in buffer:
+                        block, buffer = buffer.split("\n\n", 1)
+                    else:
+                        block, buffer = buffer.split("\r\n\r\n", 1)
+                    self._emit_sse_block(block)
         return "ok"
 
     def _run_websocket_single(self, ws_origin: str) -> None:
@@ -145,10 +152,8 @@ class SseStreamThread(threading.Thread):
                     break
                 self._queue.put(msg)
         finally:
-            try:
+            with contextlib.suppress(Exception):
                 ws.close()
-            except Exception:
-                pass
 
     def run(self) -> None:
         use_ws: str | None = None
@@ -196,9 +201,7 @@ class MultiplexWebSocketStream(threading.Thread):
         self._on_error = on_error
         self._reconnect_delay = 2.0
         self._subscribed: set[str] = {api for api, _ in channels}
-        self._api_to_label: dict[str, str] = {
-            api: label for label, api in CHANNEL_ORDER
-        }
+        self._api_to_label: dict[str, str] = {api: label for label, api in CHANNEL_ORDER}
         self._cmd_queue: queue.Queue[tuple[str, str]] = queue.Queue()
 
     def request_subscribe(self, api: str) -> None:
@@ -209,8 +212,7 @@ class MultiplexWebSocketStream(threading.Thread):
 
     def _channels_detail(self) -> str:
         return ", ".join(
-            f"{api}→{self._api_to_label.get(api, api)}"
-            for api in sorted(self._subscribed)
+            f"{api}→{self._api_to_label.get(api, api)}" for api in sorted(self._subscribed)
         )
 
     def _flush_cmd_queue_to_subscribed(self) -> None:
@@ -235,10 +237,9 @@ class MultiplexWebSocketStream(threading.Thread):
                 if api not in self._subscribed:
                     ws.send(json.dumps({"type": "subscribe", "stream": api}))
                     self._subscribed.add(api)
-            elif kind == "unsubscribe":
-                if api in self._subscribed:
-                    ws.send(json.dumps({"type": "unsubscribe", "stream": api}))
-                    self._subscribed.discard(api)
+            elif kind == "unsubscribe" and api in self._subscribed:
+                ws.send(json.dumps({"type": "unsubscribe", "stream": api}))
+                self._subscribed.discard(api)
 
     def run(self) -> None:
         while not self._stop.is_set():
@@ -293,7 +294,5 @@ class MultiplexWebSocketStream(threading.Thread):
                     break
                 self._queue.put(msg)
         finally:
-            try:
+            with contextlib.suppress(Exception):
                 ws.close()
-            except Exception:
-                pass

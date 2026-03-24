@@ -91,9 +91,7 @@ def run_interactive_oauth(
     if not code:
         raise SystemExit("No code provided.")
 
-    token_payload = exchange_code(
-        base, cfg["client_id"], cfg["client_secret"], code, http
-    )
+    token_payload = exchange_code(base, cfg["client_id"], cfg["client_secret"], code, http)
     cfg["access_token"] = token_payload.get("access_token")
     if not cfg["access_token"]:
         raise SystemExit(f"Token response missing access_token: {token_payload}")
