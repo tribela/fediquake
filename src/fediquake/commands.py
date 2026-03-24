@@ -104,8 +104,9 @@ def cmd_stream(session: Any) -> None:
         print(f"Last opened connection: {session.stream_last_connected}")
     else:
         print(
-            "No successful connection in this session yet; watch for "
-            "[stream] connected or [stream error] above the prompt."
+            "No successful connection in this session yet. With streaming on, the prompt "
+            "uses 🌩 until live data connects, then ⚡. Stream faults print as "
+            "[stream error]."
         )
 
 

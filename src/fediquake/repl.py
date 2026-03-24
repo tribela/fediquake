@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from prompt_toolkit import PromptSession
+from prompt_toolkit.application.current import get_app
 from prompt_toolkit.eventloop.inputhook import InputHookContext
 from prompt_toolkit.patch_stdout import patch_stdout
 
@@ -57,6 +58,7 @@ class ReplSession:
         self.websocket_streaming_base = websocket_streaming_base
         self.streams_enabled: dict[str, bool] = coerce_streams_enabled(cfg)
         self.stream_last_connected: str | None = None
+        self._stream_live: bool = False
         self.ids = IdRegistry()
         colors = cfg.get("colors", True)
         if isinstance(colors, str):
@@ -71,6 +73,7 @@ class ReplSession:
         self._stream_workers: list[threading.Thread] = []
         self._multiplex: MultiplexWebSocketStream | None = None
         self._sse_by_label: dict[str, SseStreamThread] = {}
+        self._ptk_main_message = lambda: self._main_prompt()
 
     @property
     def stream_target_hint(self) -> str:
@@ -88,6 +91,7 @@ class ReplSession:
     def start_stream(self) -> None:
         if not self.stream_enabled:
             return
+        self._stream_live = False
         self.stream_stop.clear()
         channels = active_channels(self.streams_enabled)
         if not channels:
@@ -137,6 +141,7 @@ class ReplSession:
         self._stream_workers = []
         self._multiplex = None
         self._sse_by_label = {}
+        self._stream_live = False
 
     def restart_stream(self) -> None:
         self.stop_stream()
@@ -218,7 +223,7 @@ class ReplSession:
                 detail = item.get("channels_detail") or item.get("source")
                 extra = f" — {detail}" if detail else ""
                 self.stream_last_connected = f"{tr} {url}{extra}"
-                print(f"[stream] connected — {tr} → {url}{extra}")
+                self._stream_live = True
                 continue
             self._handle_stream_item(item)
 
@@ -248,6 +253,12 @@ class ReplSession:
         elif event == "filters_changed":
             print(f"{prefix}[filters_changed]")
 
+    def _main_prompt(self) -> str:
+        if not self.stream_enabled:
+            return "⚡ "
+        # Cloud + bolt while waiting; lone bolt when the live stream is up.
+        return "⚡ " if self._stream_live else "🌩 "
+
     def _read_multiline_body(
         self,
         ptk_session: PromptSession,
@@ -274,18 +285,23 @@ class ReplSession:
         # While prompt() blocks waiting for keys, the event loop calls this hook
         # on the main thread so stream lines appear without pressing Enter.
         def stream_inputhook(context: InputHookContext) -> None:
+            live = self._stream_live
             while not context.input_is_ready():
                 self.drain_stream()
+                if self._stream_live != live:
+                    live = self._stream_live
+                    with contextlib.suppress(RuntimeError):
+                        get_app().invalidate()
                 time.sleep(_STREAM_PUMP_INTERVAL_SEC)
 
-        session = PromptSession("⚡ ")
+        session = PromptSession(message=self._ptk_main_message)
         stream_hook = stream_inputhook if self.stream_enabled else None
         with patch_stdout():
             while True:
                 self.drain_stream()
                 try:
                     # Pass message every time: nested prompt("| ") mutates session.message.
-                    line = session.prompt("⚡ ", inputhook=stream_hook)
+                    line = session.prompt(self._ptk_main_message, inputhook=stream_hook)
                 except (EOFError, KeyboardInterrupt):
                     print()
                     break
