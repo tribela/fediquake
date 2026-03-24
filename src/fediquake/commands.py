@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import json
 import re
+import webbrowser
 from typing import Any
 
 import httpx
 
 from fediquake.config import save_config
-from fediquake.ids import boost_target_id
+from fediquake.ids import boost_target_id, effective_status
 from fediquake.stream_params import (
     CHANNEL_ORDER,
     LABEL_HOME,
@@ -66,6 +67,43 @@ def _resolve(session: Any, ref: str) -> dict[str, Any] | None:
     return st
 
 
+def _http_url(s: object | None) -> str | None:
+    if isinstance(s, str) and (s.startswith("https://") or s.startswith("http://")):
+        return s
+    return None
+
+
+def _status_web_url(session: Any, status: dict[str, Any]) -> str | None:
+    inner = effective_status(status)
+    u = _http_url(inner.get("url"))
+    if u:
+        return u
+    sid = inner.get("id")
+    if sid is None:
+        return None
+    try:
+        fresh = session.client.status(str(sid))
+    except httpx.HTTPStatusError:
+        return None
+    return _http_url(effective_status(fresh).get("url"))
+
+
+def cmd_open(session: Any, arg: str) -> None:
+    ref = arg.strip()
+    if not ref:
+        print("Usage: :open $n  (alias :web)")
+        return
+    st = _resolve(session, ref)
+    if not st:
+        return
+    url = _status_web_url(session, st)
+    if not url:
+        print("No web URL for this status.")
+        return
+    webbrowser.open(url, new=2)
+    print(url)
+
+
 def cmd_help(_session: Any) -> None:
     print(
         """Commands:
@@ -76,6 +114,7 @@ def cmd_help(_session: Any) -> None:
   :post TEXT         Publish (also :toot, :p); optional --unlisted|--private|--direct|--public first
   :post              Multiline: :post or :post --unlisted etc., then | lines; Ctrl+D sends
   :status $n         Show cached status JSON (truncated)
+  :open $n           Open status in default browser (alias :web)
   $n                 Shorthand for :status $n
   :reply $n TEXT     Reply (alias :r); optional --unlisted|… before text; multiline with :reply $n
   $n text            Shorthand reply to status $n
@@ -423,6 +462,8 @@ def run_command(session: Any, line: str) -> bool:
         cmd_search(session, arg)
     elif cmd in ("status", "s"):
         cmd_status(session, arg)
+    elif cmd in ("open", "web"):
+        cmd_open(session, arg)
     elif cmd == "delete":
         cmd_delete(session, arg)
     elif cmd in ("boost", "rt", "retweet"):
