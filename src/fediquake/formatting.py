@@ -8,7 +8,7 @@ from collections import Counter
 from typing import Any
 
 from fediquake.ids import effective_status
-from fediquake.terminal_colors import ColorDepth, foreground_for_acct, reset_escape
+from fediquake.terminal_colors import ColorDepth, cw_label_escapes, foreground_for_acct, reset_escape
 
 _TAG_RE = re.compile(r"<[^>]+>")
 
@@ -133,14 +133,23 @@ def media_attachment_note(status: dict[str, Any]) -> str:
     return base + _combined_alt_suffix(atts)
 
 
+def cw_text(status: dict[str, Any]) -> str:
+    """Return spoiler_text of the effective status, or empty string."""
+    eff = effective_status(status)
+    raw = eff.get("spoiler_text")
+    return str(raw).strip() if raw else ""
+
+
 class StatusFormatter:
     def __init__(
         self,
         colors: bool = True,
         color_depth: ColorDepth = ColorDepth.BASIC,
+        cw_show: bool = False,
     ) -> None:
         self.colors = colors
         self.color_depth = color_depth
+        self.cw_show = cw_show
 
     def _fg(self, acct: str) -> str:
         return foreground_for_acct(acct, colors_enabled=self.colors, depth=self.color_depth)
@@ -148,12 +157,28 @@ class StatusFormatter:
     def _rst(self) -> str:
         return reset_escape(colors_enabled=self.colors)
 
-    def format_line(self, alias: str, status: dict[str, Any]) -> str:
+    def _cw_label(self, cw: str) -> str:
+        op, cl = cw_label_escapes(colors_enabled=self.colors, depth=self.color_depth)
+        return f"{op}⚠ CW: {cw}{cl}"
+
+    def _render_body(self, eff: dict[str, Any], *, show_content: bool) -> str:
+        """Render CW + optional content as a single string."""
+        cw = cw_text(eff)
+        content = plain_from_status_html(str(eff.get("content") or "")) if show_content else ""
+        if cw and not show_content:
+            return self._cw_label(cw)
+        if cw and show_content:
+            label = self._cw_label(cw)
+            return f"{label}\n{content}" if content else label
+        return content
+
+    def format_line(self, alias: str, status: dict[str, Any], *, expand_cw: bool = False) -> str:
         eff = effective_status(status)
         acct = _acct_of(status)
         copen = self._fg(acct)
         cclose = self._rst()
-        text = plain_from_status_html(str(eff.get("content") or ""))
+        show_content = self.cw_show or expand_cw or not cw_text(eff)
+        text = self._render_body(eff, show_content=show_content)
         boost = ""
         if status.get("reblog"):
             booster = status.get("account") or {}

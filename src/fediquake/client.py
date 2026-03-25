@@ -63,12 +63,15 @@ class MastodonClient:
         text: str,
         in_reply_to_id: str | None = None,
         visibility: str | None = None,
+        spoiler_text: str | None = None,
     ) -> dict[str, Any]:
         body: dict[str, Any] = {"status": text}
         if in_reply_to_id is not None:
             body["in_reply_to_id"] = in_reply_to_id
         if visibility is not None:
             body["visibility"] = visibility
+        if spoiler_text is not None:
+            body["spoiler_text"] = spoiler_text
         r = self._client.post("/api/v1/statuses", json=body)
         r.raise_for_status()
         return r.json()

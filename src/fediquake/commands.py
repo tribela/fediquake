@@ -32,6 +32,9 @@ _POST_VISIBILITY_RE = re.compile(
     re.IGNORECASE | re.DOTALL,
 )
 
+# --cw SPOILER_TEXT | body  (pipe separates CW from body)
+_CW_RE = re.compile(r"^--cw\s+(.+?)\s*\|\s*(.*)$", re.IGNORECASE | re.DOTALL)
+
 
 def split_post_visibility(raw: str) -> tuple[str | None, str]:
     """
@@ -47,6 +50,29 @@ def split_post_visibility(raw: str) -> tuple[str | None, str]:
     vis = m.group(1).lower()
     rest = s[m.end() :].strip()
     return vis, rest
+
+
+def split_cw(raw: str) -> tuple[str | None, str]:
+    """
+    Parse optional CW prefix: --cw SPOILER | body
+    Returns (spoiler_text, body). spoiler_text is None if no --cw present.
+    """
+    m = _CW_RE.match(raw.strip())
+    if not m:
+        return None, raw.strip()
+    return m.group(1).strip(), m.group(2).strip()
+
+
+def parse_post_args(raw: str) -> tuple[str | None, str | None, str]:
+    """
+    Parse optional leading flags from a post/reply body:
+      [--visibility] [--cw SPOILER |] body
+    Returns (visibility, spoiler_text, body).
+    """
+    s = raw.strip()
+    vis, s = split_post_visibility(s)
+    cw, s = split_cw(s)
+    return vis, cw, s
 
 
 def _http_err(e: httpx.HTTPStatusError) -> None:
@@ -111,12 +137,12 @@ def cmd_help(_session: Any) -> None:
   :exit / :quit      Leave Fediquake
   :recent [n]        Home timeline (default 20)
   :search QUERY      Search statuses (API v2)
-  :post TEXT         Publish (also :toot, :p); optional --unlisted|--private|--direct|--public first
+  :post TEXT         Publish (also :toot, :p); optional --vis and/or --cw SPOILER | before text
   :post              Multiline: :post or :post --unlisted etc., then | lines; Ctrl+D sends
-  :status $n         Show cached status JSON (truncated)
+  :status $n         Show CW + content + cached status JSON
   :open $n           Open status in default browser (alias :web)
-  $n                 Shorthand for :status $n
-  :reply $n TEXT     Reply (alias :r); optional --unlisted|… before text; multiline with :reply $n
+  $n                 Shorthand for :status $n (shows CW + content)
+  :reply $n TEXT     Reply (alias :r); optional --vis / --cw SPOILER | before text
   $n text            Shorthand reply to status $n
   :delete $n         Delete your status (by id)
   :boost $n          Reblog
@@ -127,7 +153,12 @@ def cmd_help(_session: Any) -> None:
   :streams           Show home/local/remote toggles
   :streams X on|off  Enable/disable axis (home, local, remote)
   :config            Show config (token redacted)
-  :config KEY VALUE  Set KEY (simple string values)
+  :config KEY VALUE  Set KEY (e.g. cw_show true)
+
+CW syntax:  --cw SPOILER | body text
+  e.g.  :post --cw food mention | I had a great burger today
+  Timeline shows [CW: …] only; :status $n / $n always shows both.
+  Set cw_show: true in config to always expand CW in timeline.
 
 Plain lines do not post. Use :post <text> to publish.
 """
@@ -241,12 +272,12 @@ def post_reply_to_alias(session: Any, alias: str, text: str) -> None:
         print(f"Unknown id {alias}")
         return
     tid = boost_target_id(st)
-    vis, body = split_post_visibility(text)
+    vis, cw, body = parse_post_args(text)
     if not body:
-        print("Reply text is empty (after optional --public|--unlisted|--private|--direct).")
+        print("Reply text is empty.")
         return
     try:
-        out = session.client.post_status(body, in_reply_to_id=tid, visibility=vis)
+        out = session.client.post_status(body, in_reply_to_id=tid, visibility=vis, spoiler_text=cw)
         new_alias = session.ids.register(out)
         _emit(session, session.formatter.format_line(new_alias, out))
     except httpx.HTTPStatusError as e:
@@ -322,24 +353,26 @@ def is_multiline_post_opener(line: str) -> bool:
     return parse_multiline_post_opener(line)[0]
 
 
-def cmd_post(session: Any, arg: str, *, default_visibility: str | None = None) -> None:
-    vis, text = split_post_visibility(arg.strip())
+def cmd_post(
+    session: Any,
+    arg: str,
+    *,
+    default_visibility: str | None = None,
+    spoiler_text: str | None = None,
+) -> None:
+    vis, cw, text = parse_post_args(arg.strip())
     if vis is None:
         vis = default_visibility
-    if vis is not None and not text:
+    if cw is not None:
+        spoiler_text = cw
+    if not text:
         print(
-            "Usage: :post [--public|--unlisted|--private|--direct] <text>  "
+            "Usage: :post [--vis] [--cw SPOILER |] <text>  "
             "or multiline :post (aliases :toot, :p)"
         )
         return
-    if not text:
-        print(
-            "Usage: :post <text>  or  :post  then lines at | prompt; Ctrl+D sends "
-            "(aliases :toot, :p)"
-        )
-        return
     try:
-        out = session.client.post_status(text, visibility=vis)
+        out = session.client.post_status(text, visibility=vis, spoiler_text=spoiler_text)
         alias = session.ids.register(out)
         _emit(session, session.formatter.format_line(alias, out))
     except httpx.HTTPStatusError as e:
@@ -393,7 +426,7 @@ def cmd_status(session: Any, arg: str) -> None:
     if not st:
         return
     alias = session.ids.register(st)
-    _emit(session, session.formatter.format_line(alias, st))
+    _emit(session, session.formatter.format_line(alias, st, expand_cw=True))
     try:
         blob = json.dumps(st, indent=2, ensure_ascii=False)[:8000]
     except (TypeError, ValueError):

@@ -71,9 +71,13 @@ class ReplSession:
         if isinstance(colors, str):
             colors = colors.lower() in ("1", "true", "yes", "on")
         colors_b = bool(colors)
+        cw_show = cfg.get("cw_show", False)
+        if isinstance(cw_show, str):
+            cw_show = cw_show.lower() in ("1", "true", "yes", "on")
         self.formatter = StatusFormatter(
             colors=colors_b,
             color_depth=resolve_color_depth(cfg.get("color_depth"), colors_on=colors_b),
+            cw_show=bool(cw_show),
         )
         self.stream_queue: queue.Queue[dict[str, Any]] = queue.Queue()
         self.stream_stop = threading.Event()

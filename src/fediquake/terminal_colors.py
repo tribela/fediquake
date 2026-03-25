@@ -131,3 +131,29 @@ def reset_escape(*, colors_enabled: bool) -> str:
     if not colors_enabled or _no_color_env():
         return ""
     return "\033[0m"
+
+
+def cw_label_escapes(
+    *,
+    colors_enabled: bool,
+    depth: ColorDepth,
+) -> tuple[str, str]:
+    """
+    Return (open, close) ANSI escapes for the CW label background.
+    Dark amber bg + bold black fg, degrading gracefully across color depths.
+    """
+    if not colors_enabled or _no_color_env():
+        return "", ""
+    if depth == ColorDepth.TRUECOLOR:
+        # amber background, near-black foreground, bold
+        bg = "\033[48;2;180;100;0m"
+        fg = "\033[38;2;20;10;0m\033[1m"
+    elif depth == ColorDepth.COLOR_256:
+        # xterm-256: colour 130 (dark orange bg), colour 232 (near-black fg)
+        bg = "\033[48;5;130m"
+        fg = "\033[38;5;232m\033[1m"
+    else:
+        # ANSI basic: yellow bg (43), black fg (30), bold
+        bg = "\033[43m"
+        fg = "\033[30m\033[1m"
+    return bg + fg, "\033[0m"
