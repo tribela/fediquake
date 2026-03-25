@@ -5,6 +5,7 @@ from __future__ import annotations
 import html
 import re
 from collections import Counter
+from collections.abc import Callable
 from typing import Any
 
 from fediquake.ids import effective_status
@@ -38,14 +39,37 @@ def strip_html(content: str) -> str:
     return html.unescape(plain).replace("\n", " ").strip()
 
 
-def plain_from_status_html(content: str) -> str:
-    """Mastodon status HTML → readable plain text with paragraph/line breaks."""
+_MENTION_A_RE = re.compile(
+    r'<a\b[^>]*\bclass="[^"]*\bmention\b[^"]*"[^>]*>(.*?)</a>',
+    re.IGNORECASE | re.DOTALL,
+)
+_INNER_TAG_RE = re.compile(r"<[^>]+>")
+
+
+def plain_from_status_html(
+    content: str,
+    *,
+    color_mention: "Callable[[str], str] | None" = None,
+) -> str:
+    """Mastodon status HTML → readable plain text with paragraph/line breaks.
+
+    If color_mention is provided, mention anchors are replaced with colored text.
+    """
     if not content:
         return ""
     s = str(content)
     s = re.sub(r"<br\s*/?>", "\n", s, flags=re.IGNORECASE)
     s = re.sub(r"</p>\s*", "\n", s, flags=re.IGNORECASE)
     s = re.sub(r"<p[^>]*>", "", s, flags=re.IGNORECASE)
+
+    if color_mention is not None:
+        def _replace_mention(m: re.Match) -> str:
+            inner = _INNER_TAG_RE.sub("", m.group(1))
+            text = html.unescape(inner).strip()
+            acct = text.lstrip("@")
+            return color_mention(acct)
+        s = _MENTION_A_RE.sub(_replace_mention, s)
+
     s = _TAG_RE.sub("", s)
     s = html.unescape(s)
     s = s.replace("\r\n", "\n").replace("\r", "\n")
@@ -161,10 +185,19 @@ class StatusFormatter:
         op, cl = cw_label_escapes(colors_enabled=self.colors, depth=self.color_depth)
         return f"{op}⚠ CW: {cw}{cl}"
 
+    def _color_mention(self, acct: str) -> str:
+        return f"{self._fg(acct)}@{acct}{self._rst()}"
+
     def _render_body(self, eff: dict[str, Any], *, show_content: bool) -> str:
         """Render CW + optional content as a single string."""
         cw = cw_text(eff)
-        content = plain_from_status_html(str(eff.get("content") or "")) if show_content else ""
+        if show_content:
+            content = plain_from_status_html(
+                str(eff.get("content") or ""),
+                color_mention=self._color_mention,
+            )
+        else:
+            content = ""
         if cw and not show_content:
             return self._cw_label(cw)
         if cw and show_content:
@@ -193,7 +226,10 @@ class StatusFormatter:
         if q_cw and not (self.cw_show):
             q_body = self._cw_label(q_cw)
         else:
-            q_body = plain_from_status_html(str(quoted.get("content") or ""))
+            q_body = plain_from_status_html(
+                str(quoted.get("content") or ""),
+                color_mention=self._color_mention,
+            )
             if q_cw:
                 q_body = f"{self._cw_label(q_cw)} {q_body}"
         lines = q_body.splitlines()
