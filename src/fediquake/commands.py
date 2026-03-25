@@ -207,6 +207,33 @@ def cmd_recent(session: Any, arg: str) -> None:
         _emit(session, session.formatter.format_line(alias, st))
 
 
+def reply_mention_prefix(status: dict[str, Any], own_acct: str | None) -> str:
+    """
+    Build the mention prefix for a reply: author of the status plus any
+    existing mentions in the status, excluding own account.
+    """
+    inner = effective_status(status)
+    acc = inner.get("account") or {}
+    author_acct = str(acc.get("acct") or acc.get("username") or "")
+
+    seen: set[str] = set()
+    parts: list[str] = []
+
+    def _add(acct: str) -> None:
+        if not acct or acct == own_acct:
+            return
+        if acct not in seen:
+            seen.add(acct)
+            parts.append(f"@{acct}")
+
+    _add(author_acct)
+    for m in inner.get("mentions") or []:
+        if isinstance(m, dict):
+            _add(str(m.get("acct") or ""))
+
+    return " ".join(parts)
+
+
 def post_reply_to_alias(session: Any, alias: str, text: str) -> None:
     """Post `text` as a reply to cached status `alias` ($n)."""
     st = session.ids.resolve_alias(alias)

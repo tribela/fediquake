@@ -84,6 +84,7 @@ def main() -> None:
             instance_url=instance,
             access_token=str(token),
             websocket_streaming_base=ws_stream_base,
+            own_acct=str(acct),
         )
     finally:
         client.close()

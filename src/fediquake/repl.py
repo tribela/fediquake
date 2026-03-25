@@ -9,9 +9,12 @@ import time
 from pathlib import Path
 from typing import Any
 
+import re
+
 from prompt_toolkit import PromptSession
 from prompt_toolkit.application.current import get_app
 from prompt_toolkit.eventloop.inputhook import InputHookContext
+from prompt_toolkit.key_binding import KeyBindings
 from prompt_toolkit.patch_stdout import patch_stdout
 
 from fediquake.client import MastodonClient
@@ -21,6 +24,7 @@ from fediquake.commands import (
     is_multiline_reply_opener,
     parse_multiline_post_opener,
     post_reply_to_alias,
+    reply_mention_prefix,
 )
 from fediquake.formatting import StatusFormatter
 from fediquake.ids import IdRegistry
@@ -36,6 +40,9 @@ from fediquake.terminal_colors import resolve_color_depth
 
 # How often to flush the stream queue while prompt_toolkit is blocking on input.
 _STREAM_PUMP_INTERVAL_SEC = 0.05
+
+
+_ALIAS_ONLY_RE = re.compile(r"^\$\d+$")
 
 
 class ReplSession:
@@ -74,6 +81,7 @@ class ReplSession:
         self._multiplex: MultiplexWebSocketStream | None = None
         self._sse_by_label: dict[str, SseStreamThread] = {}
         self._ptk_main_message = lambda: self._main_prompt()
+        self.own_acct: str | None = None
 
     @property
     def stream_target_hint(self) -> str:
@@ -294,7 +302,28 @@ class ReplSession:
                         get_app().invalidate()
                 time.sleep(_STREAM_PUMP_INTERVAL_SEC)
 
-        session = PromptSession(message=self._ptk_main_message)
+        kb = KeyBindings()
+
+        @kb.add("space")
+        def _space_expand_alias(event) -> None:
+            buf = event.app.current_buffer
+            text = buf.text
+            cur = buf.cursor_position
+            before = text[:cur]
+            if _ALIAS_ONLY_RE.match(before) and cur == len(text):
+                alias = before.strip()
+                st = self.ids.resolve_alias(alias)
+                if st:
+                    prefix = reply_mention_prefix(st, self.own_acct)
+                    if prefix:
+                        buf.insert_text(" " + prefix + " ")
+                        return
+            buf.insert_text(" ")
+
+        session = PromptSession(
+            message=self._ptk_main_message,
+            key_bindings=kb,
+        )
         stream_hook = stream_inputhook if self.stream_enabled else None
         with patch_stdout():
             while True:
@@ -348,6 +377,7 @@ def run_repl(
     instance_url: str,
     access_token: str,
     websocket_streaming_base: str | None = None,
+    own_acct: str | None = None,
 ) -> None:
     repl_session = ReplSession(
         client,
@@ -358,6 +388,7 @@ def run_repl(
         access_token,
         websocket_streaming_base=websocket_streaming_base,
     )
+    repl_session.own_acct = own_acct
     repl_session.start_stream()
     try:
         repl_session.loop()
