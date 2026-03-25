@@ -139,7 +139,8 @@ def cmd_help(_session: Any) -> None:
   :search QUERY      Search statuses (API v2)
   :post TEXT         Publish (also :toot, :p); optional --vis and/or --cw SPOILER | before text
   :post              Multiline: :post or :post --unlisted etc., then | lines; Ctrl+D sends
-  :status $n         Show CW + content + cached status JSON
+  :status $n         Show CW + content
+  :json $n           Show raw cached status JSON
   :open $n           Open status in default browser (alias :web)
   $n                 Shorthand for :status $n (shows CW + content)
   :reply $n TEXT     Reply (alias :r); optional --vis / --cw SPOILER | before text
@@ -427,6 +428,16 @@ def cmd_status(session: Any, arg: str) -> None:
         return
     alias = session.ids.register(st)
     _emit(session, session.formatter.format_line(alias, st, expand_cw=True))
+
+
+def cmd_json(session: Any, arg: str) -> None:
+    ref = arg.strip()
+    if not ref:
+        print("Usage: :json $n")
+        return
+    st = _resolve(session, ref)
+    if not st:
+        return
     try:
         blob = json.dumps(st, indent=2, ensure_ascii=False)[:8000]
     except (TypeError, ValueError):
@@ -544,6 +555,8 @@ def run_command(session: Any, line: str) -> bool:
         cmd_search(session, arg)
     elif cmd in ("status", "s"):
         cmd_status(session, arg)
+    elif cmd == "json":
+        cmd_json(session, arg)
     elif cmd in ("open", "web"):
         cmd_open(session, arg)
     elif cmd == "delete":
