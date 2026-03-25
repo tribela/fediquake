@@ -81,9 +81,13 @@ def test_post_command_posts():
 
 
 def test_multiline_reply_opener_detection():
-    assert is_multiline_reply_opener(":reply $1") == "$1"
-    assert is_multiline_reply_opener(":r $2") == "$2"
-    assert is_multiline_reply_opener("  :reply  $3  ") == "$3"
+    assert is_multiline_reply_opener(":reply $1") == ("$1", None)
+    assert is_multiline_reply_opener(":r $2") == ("$2", None)
+    assert is_multiline_reply_opener("  :reply  $3  ") == ("$3", None)
+    assert is_multiline_reply_opener(":reply $1 --unlisted") == ("$1", "unlisted")
+    assert is_multiline_reply_opener(":r $2 --private") == ("$2", "private")
+    assert is_multiline_reply_opener("$5 --direct") == ("$5", "direct")
+    assert is_multiline_reply_opener("$5 --unlisted hello") is None
     assert is_multiline_reply_opener(":reply $1 hi") is None
     assert is_multiline_reply_opener(":reply") is None
     assert is_multiline_reply_opener(":post $1") is None

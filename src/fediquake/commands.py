@@ -253,12 +253,29 @@ def post_reply_to_alias(session: Any, alias: str, text: str) -> None:
         _http_err(e)
 
 
-def is_multiline_reply_opener(line: str) -> str | None:
+_PLAIN_ALIAS_VIS_RE = re.compile(
+    r"^(\$\d+)\s+--(public|unlisted|private|direct)\s*$",
+    re.IGNORECASE,
+)
+
+
+def is_multiline_reply_opener(line: str) -> tuple[str, str | None] | None:
     """
-    If the line is :reply / :r with only a $n id (no message), return that id
-    (e.g. '$1') for multiline body entry; else None.
+    Return (alias, visibility) if the line opens a multiline reply; else None.
+
+    Accepted forms:
+      :reply $n          — colon command, no visibility
+      :reply $n --vis    — colon command with visibility
+      :r $n / :r $n --vis
+      $n --vis           — plain shorthand with visibility only (no body text)
     """
     s = line.strip()
+
+    # Plain shorthand: $n --visibility (no body)
+    m = _PLAIN_ALIAS_VIS_RE.match(s)
+    if m:
+        return m.group(1), m.group(2).lower()
+
     if not s.startswith(":"):
         return None
     rest = s[1:].strip()
@@ -266,9 +283,14 @@ def is_multiline_reply_opener(line: str) -> str | None:
     if len(parts) < 2 or parts[0].lower() not in ("reply", "r"):
         return None
     tail = parts[1].strip()
+    # $n alone
     m = re.match(r"^(\$\d+)\s*$", tail)
     if m:
-        return m.group(1)
+        return m.group(1), None
+    # $n --visibility alone
+    m = re.match(r"^(\$\d+)\s+--(public|unlisted|private|direct)\s*$", tail, re.IGNORECASE)
+    if m:
+        return m.group(1), m.group(2).lower()
     return None
 
 

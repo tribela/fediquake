@@ -352,6 +352,7 @@ class ReplSession:
                     continue
                 ml_reply = is_multiline_reply_opener(line)
                 if ml_reply:
+                    ml_reply_alias, ml_reply_vis = ml_reply
                     body = self._read_multiline_body(
                         session,
                         stream_hook,
@@ -363,7 +364,8 @@ class ReplSession:
                     if not body:
                         print("Empty reply; nothing sent.")
                         continue
-                    post_reply_to_alias(self, ml_reply, body)
+                    vis_prefix = f"--{ml_reply_vis} " if ml_reply_vis else ""
+                    post_reply_to_alias(self, ml_reply_alias, vis_prefix + body)
                     continue
                 if not execute_line(self, line):
                     break
