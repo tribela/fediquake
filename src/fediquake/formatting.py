@@ -172,6 +172,34 @@ class StatusFormatter:
             return f"{label}\n{content}" if content else label
         return content
 
+    def _quote_block(self, eff: dict[str, Any]) -> str:
+        """Render an inline quote block for accepted quotes."""
+        quote = eff.get("quote")
+        if not isinstance(quote, dict):
+            return ""
+        state = str(quote.get("state") or "")
+        if state == "pending":
+            return "\n  ┆ [quote pending approval]"
+        quoted = quote.get("quoted_status")
+        if not isinstance(quoted, dict):
+            if state and state not in ("accepted", "blocked_account", "blocked_domain", "muted_account"):
+                return f"\n  ┆ [quote {state}]"
+            return ""
+        q_acc = (quoted.get("account") or {})
+        q_acct = str(q_acc.get("acct") or q_acc.get("username") or "?")
+        q_copen = self._fg(q_acct)
+        q_rst = self._rst()
+        q_cw = cw_text(quoted)
+        if q_cw and not (self.cw_show):
+            q_body = self._cw_label(q_cw)
+        else:
+            q_body = plain_from_status_html(str(quoted.get("content") or ""))
+            if q_cw:
+                q_body = f"{self._cw_label(q_cw)} {q_body}"
+        lines = q_body.splitlines()
+        rendered = "\n".join(f"  ┆ {ln}" for ln in lines) if lines else "  ┆"
+        return f"\n  ┆ {q_copen}@{q_acct}{q_rst}:\n{rendered}"
+
     def format_line(self, alias: str, status: dict[str, Any], *, expand_cw: bool = False) -> str:
         eff = effective_status(status)
         acct = _acct_of(status)
@@ -187,9 +215,10 @@ class StatusFormatter:
         vis = visibility_badge(status)
         header = f"{alias} {vis}{boost}{copen}@{acct}{cclose}:"
         note = media_attachment_note(status)
-        if "\n" in text:
+        quote_block = self._quote_block(eff)
+        if "\n" in text or quote_block:
             body = "\n".join(f"  {ln}" if ln else "" for ln in text.split("\n"))
-            out = f"{header}\n{body}"
+            out = f"{header}\n{body}{quote_block}"
             if len(out) > 2000:
                 out = out[:1997] + "..."
             return out + note
